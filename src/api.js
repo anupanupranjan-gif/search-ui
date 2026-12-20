@@ -64,10 +64,11 @@ export const SEARCH_MODES = [
   { id: "ask",     label: "Ask AI",  desc: "RAG answer" },
 ];
 
-export async function fetchAsk({ q, mode, category, compare }) {
+export async function fetchAsk({ q, mode, category, compare, autoFilters = true }) {
   const params = new URLSearchParams({ q, mode: mode || "hybrid" });
   if (category) params.set("category", category);
   if (compare) params.set("compare", "true");
+  if (!autoFilters) params.set("autoFilters", "false");
   const res = await fetch(`${API_BASE}/ask?${params}`, { headers: API_HEADERS });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
@@ -104,13 +105,16 @@ export function sortResults(hits, sortId) {
   }
 }
 
-export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets }) {
+export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true }) {
   const params = new URLSearchParams({ q, mode, size: PAGE_SIZE, page, sessionId: getSessionId() });
   if (category) params.set("category", category);
   if (brand) params.set("brand", brand);
   if (minPrice) params.set("minPrice", minPrice);
   if (maxPrice) params.set("maxPrice", maxPrice);
   if (rewrite) params.set("rewrite", "true");
+  // NR-TBD: search-api applies filters NexaRank extracted from the query text
+  // ("under $100") unless the shopper removed them.
+  if (!autoFilters) params.set("autoFilters", "false");
   // NR-36: any facet beyond the dedicated brand/category/price ones above
   // (e.g. a facet imported via "Fetch Fields from Engine") — forwarded as
   // facet_<field>=<value>, matching search-api's SearchController parsing.

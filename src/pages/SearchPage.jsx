@@ -32,6 +32,10 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
   const [originalQuery, setOriginalQuery] = useState(null);
   const [facets, setFacets] = useState(null);
   const [recoveredQuery, setRecoveredQuery] = useState(null);
+  // NR-TBD: filters understood from the query text, shown as a removable banner.
+  const [appliedFilters, setAppliedFilters] = useState(null);
+  const [autoFiltersRelaxed, setAutoFiltersRelaxed] = useState(false);
+  const [autoFilters, setAutoFilters] = useState(true);
 
   const doSearch = useCallback(async (opts = {}) => {
     const q = opts.q ?? query;
@@ -39,10 +43,13 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
     setLoading(true);
     setError(null);
     setAskAnswer(null);
+    const useAutoFilters = opts.autoFilters ?? autoFilters;
     try {
       const currentMode = opts.mode ?? mode;
       if (currentMode === "ask") {
-        const data = await fetchAsk({ q, mode: "hybrid" });
+        const data = await fetchAsk({ q, mode: "hybrid", autoFilters: useAutoFilters });
+        setAppliedFilters(data.appliedFilters ?? null);
+        setAutoFiltersRelaxed(!!data.autoFiltersRelaxed);
         setTotal(data.total ?? 0);
         setTookMs(data.tookMs ?? null);
         setResults(data.products ?? []);
@@ -60,6 +67,7 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
           maxPrice: opts.maxPrice ?? maxPrice,
           rewrite: rewrite ?? false,
           facets: opts.facets ?? otherFacets,
+          autoFilters: useAutoFilters,
         });
         // NR-88 follow-up: a REDIRECT rule matched — navigate away instead of
         // rendering results. window.location.href (not react-router's navigate())
@@ -76,6 +84,8 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
         setOriginalQuery(data.originalQuery ?? null);
         setFacets(data.facets ?? null);
         setRecoveredQuery(data.recovered ? data.recoveredQuery : null);
+        setAppliedFilters(data.appliedFilters ?? null);
+        setAutoFiltersRelaxed(!!data.autoFiltersRelaxed);
         onResultsChange?.(data.hits ?? [], q);
       }
     } catch (e) {
@@ -84,11 +94,20 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
     } finally {
       setLoading(false);
     }
-  }, [query, mode, page, brand, category, minPrice, maxPrice, otherFacets, onResultsChange]);
+  }, [query, mode, page, brand, category, minPrice, maxPrice, otherFacets, onResultsChange, autoFilters]);
 
+  // A new query starts with auto filters back on — removing them applies only
+  // to the query the shopper removed them from.
   useEffect(() => {
-    if (query) doSearch({ q: query, page: 0 });
+    setAutoFilters(true);
+    if (query) doSearch({ q: query, page: 0, autoFilters: true });
   }, [query, mode, refreshKey]);
+
+  const handleRemoveAutoFilters = () => {
+    setAutoFilters(false);
+    setPage(0);
+    doSearch({ page: 0, autoFilters: false });
+  };
 
   const handleFilterChange = (key, value) => {
     if (key === "sort") { setSort(value); return; }
@@ -136,6 +155,9 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
       originalQuery={originalQuery}
       facets={facets}
       recoveredQuery={recoveredQuery}
+      appliedFilters={appliedFilters}
+      autoFiltersRelaxed={autoFiltersRelaxed}
+      onRemoveAutoFilters={handleRemoveAutoFilters}
     />
   );
 }
