@@ -121,7 +121,7 @@ export default function ResultsLayout({
             </div>
           </div>
         )}
-        {/* Filters understood from the query text (NR-TBD) — NexaRank's
+        {/* Filters understood from the query text (NR-209) — NexaRank's
             FILTER_EXTRACTION turned "under $100" etc. into real filters. */}
         {appliedFilters && (
           <div style={{
@@ -290,7 +290,7 @@ export default function ResultsLayout({
   );
 }
 
-// NR-TBD: chip labels for search-api's appliedFilters map.
+// NR-209: chip labels for search-api's appliedFilters map.
 function describeFilters(f) {
   const labels = [];
   if (f.minPrice != null && f.maxPrice != null) labels.push(`$${f.minPrice}–$${f.maxPrice}`);

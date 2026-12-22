@@ -32,7 +32,7 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
   const [originalQuery, setOriginalQuery] = useState(null);
   const [facets, setFacets] = useState(null);
   const [recoveredQuery, setRecoveredQuery] = useState(null);
-  // NR-TBD: filters understood from the query text, shown as a removable banner.
+  // NR-209: filters understood from the query text, shown as a removable banner.
   const [appliedFilters, setAppliedFilters] = useState(null);
   const [autoFiltersRelaxed, setAutoFiltersRelaxed] = useState(false);
   const [autoFilters, setAutoFilters] = useState(true);

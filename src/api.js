@@ -112,7 +112,7 @@ export async function fetchSearch({ q, mode, page, category, brand, minPrice, ma
   if (minPrice) params.set("minPrice", minPrice);
   if (maxPrice) params.set("maxPrice", maxPrice);
   if (rewrite) params.set("rewrite", "true");
-  // NR-TBD: search-api applies filters NexaRank extracted from the query text
+  // NR-209: search-api applies filters NexaRank extracted from the query text
   // ("under $100") unless the shopper removed them.
   if (!autoFilters) params.set("autoFilters", "false");
   // NR-36: any facet beyond the dedicated brand/category/price ones above
