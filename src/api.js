@@ -1,6 +1,4 @@
 export const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost/api/v1";
-export const OLLAMA_BASE = process.env.REACT_APP_OLLAMA_BASE || "http://localhost:11434";
-export const OLLAMA_MODEL = "gemma3:1b";
 export const PAGE_SIZE = 20;
 
 // NR-86: options for nexarank-content-sdk's useNexarankContent hook — the
@@ -70,6 +68,19 @@ export async function fetchAsk({ q, mode, category, compare, autoFilters = true 
   if (compare) params.set("compare", "true");
   if (!autoFilters) params.set("autoFilters", "false");
   const res = await fetch(`${API_BASE}/ask?${params}`, { headers: API_HEADERS });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// NR-218: shopping chat runs on search-api — each message triggers a catalog
+// search and the answer is generated from those products (RAG). The browser
+// never talks to the LLM directly.
+export async function fetchChat({ messages, screenQuery }) {
+  const res = await fetch(`${API_BASE}/chat`, {
+    method: "POST",
+    headers: API_HEADERS,
+    body: JSON.stringify({ messages, sessionId: getSessionId(), screenQuery: screenQuery || "" }),
+  });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
