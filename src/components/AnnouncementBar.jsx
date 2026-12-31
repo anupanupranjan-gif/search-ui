@@ -1,5 +1,4 @@
-import { useNexarankContent } from "nexarank-content-sdk/react";
-import { NEXARANK_CONTENT_OPTIONS } from "../api";
+import { useContent } from "../content";
 
 // NR-86: site-wide slim bar driven by an ANNOUNCEMENT_BAR content rule.
 // Renders nothing while loading or when no rule is ACTIVE — unlike
@@ -7,9 +6,10 @@ import { NEXARANK_CONTENT_OPTIONS } from "../api";
 // visible loading flash on every route change for a thin secondary zone
 // would be noisier than just popping in once resolved.
 export default function AnnouncementBar() {
-  const { content } = useNexarankContent(["ANNOUNCEMENT_BAR"], {}, NEXARANK_CONTENT_OPTIONS);
+  const { content } = useContent(["ANNOUNCEMENT_BAR"], {});
   const bar = content.ANNOUNCEMENT_BAR;
-  const message = bar?.raw?.message || bar?.headline;
+  // BFF: `message`; content SDK: `raw.message`.
+  const message = bar?.message || bar?.raw?.message || bar?.headline;
   if (!message) return null;
 
   return (

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { fetchSearch, fetchAsk } from "../api";
+import { fetchSearch, fetchAsk, SORTS_IN_BROWSER } from "../api";
 import ResultsLayout from "../components/ResultsLayout";
 
 export default function SearchPage({ mode, chatResults, onResultsChange, rewrite }) {
@@ -47,7 +47,7 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
     try {
       const currentMode = opts.mode ?? mode;
       if (currentMode === "ask") {
-        const data = await fetchAsk({ q, mode: "hybrid", autoFilters: useAutoFilters });
+        const data = await fetchAsk({ q, mode: "hybrid", autoFilters: useAutoFilters, sort: opts.sort ?? sort });
         setAppliedFilters(data.appliedFilters ?? null);
         setAutoFiltersRelaxed(!!data.autoFiltersRelaxed);
         setTotal(data.total ?? 0);
@@ -68,6 +68,7 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
           rewrite: rewrite ?? false,
           facets: opts.facets ?? otherFacets,
           autoFilters: useAutoFilters,
+          sort: opts.sort ?? sort, // ignored on the direct path (the browser sorts)
         });
         // NR-88 follow-up: a REDIRECT rule matched — navigate away instead of
         // rendering results. window.location.href (not react-router's navigate())
@@ -94,7 +95,7 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
     } finally {
       setLoading(false);
     }
-  }, [query, mode, page, brand, category, minPrice, maxPrice, otherFacets, onResultsChange, autoFilters]);
+  }, [query, mode, page, brand, category, minPrice, maxPrice, otherFacets, onResultsChange, autoFilters, sort]);
 
   // A new query starts with auto filters back on — removing them applies only
   // to the query the shopper removed them from.
@@ -110,7 +111,12 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
   };
 
   const handleFilterChange = (key, value) => {
-    if (key === "sort") { setSort(value); return; }
+    if (key === "sort") {
+      setSort(value);
+      // BFF path: search-api sorts the whole relevant set, so a new sort is a new search.
+      if (!SORTS_IN_BROWSER) { setPage(0); doSearch({ sort: value, page: 0 }); }
+      return;
+    }
     if (key === "brand") { setBrand(value); doSearch({ brand: value, page: 0 }); }
     else if (key === "category") { setCategory(value); doSearch({ category: value, page: 0 }); }
     else if (key === "minPrice") { setMinPrice(value); doSearch({ minPrice: value, page: 0 }); }

@@ -1,3 +1,7 @@
+import { USE_BFF } from "./config";
+import { bffAsk, bffSearch } from "./bff";
+
+export { USE_BFF };
 export const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost/api/v1";
 export const PAGE_SIZE = 20;
 
@@ -46,7 +50,7 @@ export const CATEGORY_MAP = [
   { label: "Industrial & Scientific",  display: "Industrial",        emoji: "⚗️", color: "#0a1a2a" },
 ];
 
-export const SORT_OPTIONS = [
+const ALL_SORT_OPTIONS = [
   { id: "relevant",    label: "Most Relevant",     icon: "✦" },
   { id: "recommended", label: "Recommended",        icon: "★" },
   { id: "bestseller",  label: "Best Seller",        icon: "🔥" },
@@ -54,6 +58,11 @@ export const SORT_OPTIONS = [
   { id: "price_desc",  label: "Price: High to Low", icon: "↓" },
   { id: "rating",      label: "Avg. Rating",        icon: "⭐" },
 ];
+// NR-242: on the BFF path, sorting is done by search-api across the relevant results (NR-247),
+// and "Best Seller" isn't offered: the catalogue has no rating counts to sort by.
+export const SORT_OPTIONS = USE_BFF ? ALL_SORT_OPTIONS.filter((s) => s.id !== "bestseller") : ALL_SORT_OPTIONS;
+// Direct path: the browser re-orders the 20 results on screen (old behaviour).
+export const SORTS_IN_BROWSER = !USE_BFF;
 
 export const SEARCH_MODES = [
   { id: "hybrid",  label: "Hybrid",  desc: "BM25 + Vector" },
@@ -62,7 +71,8 @@ export const SEARCH_MODES = [
   { id: "ask",     label: "Ask AI",  desc: "RAG answer" },
 ];
 
-export async function fetchAsk({ q, mode, category, compare, autoFilters = true }) {
+export async function fetchAsk({ q, mode, category, compare, autoFilters = true, sort }) {
+  if (USE_BFF) return bffAsk({ q, compare, autoFilters, sort, sessionId: getSessionId() });
   const params = new URLSearchParams({ q, mode: mode || "hybrid" });
   if (category) params.set("category", category);
   if (compare) params.set("compare", "true");
@@ -116,7 +126,11 @@ export function sortResults(hits, sortId) {
   }
 }
 
-export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true }) {
+export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true, sort }) {
+  if (USE_BFF) {
+    return bffSearch({ q, mode, page, size: PAGE_SIZE, sort, rewrite, autoFilters, sessionId: getSessionId(),
+      category, brand, minPrice, maxPrice, facets });
+  }
   const params = new URLSearchParams({ q, mode, size: PAGE_SIZE, page, sessionId: getSessionId() });
   if (category) params.set("category", category);
   if (brand) params.set("brand", brand);

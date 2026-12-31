@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import FacetSidebar from "../components/FacetSidebar";
 import { ProductCard, ProductModal } from "../components/ProductComponents";
 import { Badge } from "../components/ProductComponents";
-import { sortResults, PAGE_SIZE, fetchClick, getSessionId } from "../api";
+import { sortResults, PAGE_SIZE, fetchClick, getSessionId, SORTS_IN_BROWSER } from "../api";
 
 export default function ResultsLayout({
   title,
@@ -39,7 +39,8 @@ export default function ResultsLayout({
     setSelectedProduct(hit);
   }, [sessionId, query]);
   const totalPages = Math.ceil(total / PAGE_SIZE);
-  const sorted = sortResults(results, sort);
+  // BFF path: results arrive already sorted by search-api (NR-247).
+  const sorted = SORTS_IN_BROWSER ? sortResults(results, sort) : results;
   // Match % is relative to the top score on this page, not an absolute scale —
   // keyword (BM25), vector (cosine), and hybrid (RRF) scores all live on very
   // different ranges, so a fixed formula can't work across all three.
@@ -291,7 +292,9 @@ export default function ResultsLayout({
 }
 
 // NR-209: chip labels for search-api's appliedFilters map.
+// NR-242: the BFF sends ready-made chips ([{field, label, value}]) instead.
 function describeFilters(f) {
+  if (Array.isArray(f)) return f.map((chip) => chip.label);
   const labels = [];
   if (f.minPrice != null && f.maxPrice != null) labels.push(`$${f.minPrice}–$${f.maxPrice}`);
   else if (f.maxPrice != null) labels.push(`Under $${f.maxPrice}`);

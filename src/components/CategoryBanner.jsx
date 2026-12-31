@@ -1,15 +1,10 @@
-import { useNexarankContent } from "nexarank-content-sdk/react";
-import { NEXARANK_CONTENT_OPTIONS } from "../api";
+import { useContent } from "../content";
 
 // NR-86: CATEGORY_BANNER content rule for the category listing page.
 // Purely additive (no static default existed before this) — renders
 // nothing while loading or when no rule matches this category.
 export default function CategoryBanner({ category }) {
-  const { content } = useNexarankContent(
-    ["CATEGORY_BANNER"],
-    { pageType: "category", category },
-    NEXARANK_CONTENT_OPTIONS
-  );
+  const { content } = useContent(["CATEGORY_BANNER"], { pageType: "category", category });
   const banner = content.CATEGORY_BANNER;
   if (!banner || (!banner.imageUrl && !banner.headline)) return null;
 

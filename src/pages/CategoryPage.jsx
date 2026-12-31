@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import { fetchSearch, CATEGORY_MAP } from "../api";
+import { fetchSearch, CATEGORY_MAP, SORTS_IN_BROWSER } from "../api";
 import ResultsLayout from "../components/ResultsLayout";
 import CategoryBanner from "../components/CategoryBanner";
 
@@ -35,6 +35,7 @@ export default function CategoryPage({ mode, onResultsChange }) {
         brand: opts.brand ?? brand,
         minPrice: opts.minPrice ?? minPrice,
         maxPrice: opts.maxPrice ?? maxPrice,
+        sort: opts.sort ?? sort, // ignored on the direct path (the browser sorts)
       });
       setTotal(data.total ?? 0);
       setTookMs(data.tookMs ?? null);
@@ -46,7 +47,7 @@ export default function CategoryPage({ mode, onResultsChange }) {
     } finally {
       setLoading(false);
     }
-  }, [decodedLabel, mode, page, brand, minPrice, maxPrice, onResultsChange]);
+  }, [decodedLabel, mode, page, brand, minPrice, maxPrice, onResultsChange, sort]);
 
   useEffect(() => {
     setPage(0);
@@ -57,7 +58,11 @@ export default function CategoryPage({ mode, onResultsChange }) {
   }, [decodedLabel, mode]);
 
   const handleFilterChange = (key, value) => {
-    if (key === "sort") { setSort(value); return; }
+    if (key === "sort") {
+      setSort(value);
+      if (!SORTS_IN_BROWSER) { setPage(0); doSearch({ sort: value, page: 0 }); }
+      return;
+    }
     if (key === "brand") { setBrand(value); doSearch({ brand: value, page: 0 }); }
     if (key === "minPrice") { setMinPrice(value); doSearch({ minPrice: value, page: 0 }); }
     if (key === "maxPrice") { setMaxPrice(value); doSearch({ maxPrice: value, page: 0 }); }
