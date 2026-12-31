@@ -1,11 +1,10 @@
 // Copyright (c) 2026 Anup Ranjan. Licensed under Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
 
-// NR-242: the storefront's BFF client (used only when USE_BFF is on).
-// Each function returns the SAME shape as the direct search-api call it replaces, so the
-// screens don't know which backend answered. That adapter is what makes the flag safe: the
-// switch lives in one place (api.js), not in every component.
+// The storefront's BFF client (NR-242/243). Functions return the shapes the screens were built
+// around (search-api's field names), which let NR-242 switch backends behind a flag without
+// touching the components. The old direct path was deleted in NR-243.
 
-import { BFF_BASE } from "./config";
+export const BFF_BASE = process.env.REACT_APP_BFF_BASE || "/bff";
 
 // Card fields only. No description (1.3 KB each; the pop-up asks for it) and no productVector.
 const CARD = "id title brand price rating ratingCount category relevance semanticMatch";
@@ -22,12 +21,12 @@ export class BffError extends Error {
  * One GraphQL request. Returns `data` even when some fields failed (partial result: GraphQL
  * answers HTTP 200 with an `errors` list); throws only when there is nothing to show.
  */
-export async function gql(query, variables, { sessionId } = {}) {
-  const headers = { "Content-Type": "application/json" };
-  if (sessionId) headers["X-Session-Id"] = sessionId; // until NR-243's cookie
+// NR-243: no session ID from JavaScript any more. The BFF keeps the visit in an HttpOnly cookie
+// that the browser sends by itself (same origin), for searches, chat and clicks alike.
+export async function gql(query, variables) {
   const res = await fetch(`${BFF_BASE}/graphql`, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
     body: JSON.stringify({ query, variables }),
   });
@@ -117,14 +116,14 @@ const SEARCH_WITH_CONTENT_QUERY = `query SearchWithContent(${SEARCH_VARS}, $zone
 }`;
 
 /** Same result shape as api.js fetchSearch on the direct path. */
-export async function bffSearch({ q, mode, page, size, sort, rewrite, autoFilters = true, sessionId, content, ...filterState }) {
+export async function bffSearch({ q, mode, page, size, sort, rewrite, autoFilters = true, content, ...filterState }) {
   const vars = {
     q, first: size, page: Number(page) || 0, mode: MODES[mode] ?? "HYBRID", sort: SORTS[sort] ?? "RELEVANCE",
     filters: toFilters(filterState), autoFilters, rewrite: !!rewrite,
   };
   // content = { zones, page } asks for banners in the same request (exercise).
   if (content) Object.assign(vars, { zones: content.zones, contentPage: content.page });
-  const { data } = await gql(content ? SEARCH_WITH_CONTENT_QUERY : SEARCH_QUERY, vars, { sessionId });
+  const { data } = await gql(content ? SEARCH_WITH_CONTENT_QUERY : SEARCH_QUERY, vars);
   const s = data.search;
   const u = s.understood;
   return {
@@ -152,9 +151,9 @@ const ASK_QUERY = `query Ask($q: String!, $autoFilters: Boolean, $compare: Boole
  * Same shape as api.js fetchAsk. One search, and the answer is about exactly those products
  * (the old /ask searched a second time). If only the AI fails, products still show.
  */
-export async function bffAsk({ q, compare = false, autoFilters = true, sort, sessionId }) {
+export async function bffAsk({ q, compare = false, autoFilters = true, sort }) {
   // Sorted like the cards on screen, so the answer is about the products the shopper sees.
-  const { data, errors } = await gql(ASK_QUERY, { q, autoFilters, compare, sort: SORTS[sort] ?? "RELEVANCE" }, { sessionId });
+  const { data, errors } = await gql(ASK_QUERY, { q, autoFilters, compare, sort: SORTS[sort] ?? "RELEVANCE" });
   const s = data.search;
   const aiError = errors.find((e) => e.path?.includes("askAi"));
   return {
@@ -195,4 +194,32 @@ export async function bffContent(zones, context = {}) {
     console.warn("[searchx] content unavailable:", e.message);
     return {};
   }
+}
+
+/**
+ * NR-243: a result click. navigator.sendBeacon queues the request in the browser and sends it
+ * even if the shopper is already leaving the page (a plain fetch would often be cancelled).
+ * It can't set headers, so the body goes as text/plain; the BFF accepts that. The visit cookie
+ * travels with it like with any same-origin request.
+ */
+export function bffClick({ query, productId, productTitle, position }) {
+  const body = JSON.stringify({ query, productId, productTitle: (productTitle || "").slice(0, 300), position });
+  if (navigator.sendBeacon?.(`${BFF_BASE}/click`, body)) return;
+  // No beacon support, or the browser refused to queue it: best effort, never awaited.
+  fetch(`${BFF_BASE}/click`, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true, credentials: "same-origin" })
+    .catch((e) => console.debug("Click tracking failed:", e.message));
+}
+
+/** NR-243: one shopping-chat turn through the BFF (it adds the key and the visit). Same shape as before. */
+export async function bffChat({ messages, screenQuery }) {
+  const res = await fetch(`${BFF_BASE}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    // The BFF accepts the last 12 messages; older ones add nothing to a short shopping chat.
+    body: JSON.stringify({ messages: messages.slice(-12), screenQuery: screenQuery || "" }),
+  });
+  if (res.status === 429) throw new BffError("You've sent a lot of messages in a short time — please wait a minute.", "AI_RATE_LIMITED");
+  if (!res.ok) throw new BffError(`HTTP ${res.status}`, "UPSTREAM_ERROR");
+  return res.json();
 }

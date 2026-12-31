@@ -1,22 +1,6 @@
-import { useContent } from "../content";
-import { USE_BFF } from "../config";
-
-// NR-86: CATEGORY_BANNER content rule for the category listing page.
-// Purely additive (no static default existed before this) — renders
-// nothing while loading or when no rule matches this category.
-// NR-242 exercise: on the BFF path the category page fetches the banner together with its results
-// and passes it in as `slot`; on the old path the banner fetches itself through the content SDK.
-// Two components, because a hook (useContent) can't be called only sometimes.
-export default function CategoryBanner({ category, slot }) {
-  return USE_BFF ? <BannerView banner={slot} /> : <SdkCategoryBanner category={category} />;
-}
-
-function SdkCategoryBanner({ category }) {
-  const { content } = useContent(["CATEGORY_BANNER"], { pageType: "category", category });
-  return <BannerView banner={content.CATEGORY_BANNER} />;
-}
-
-function BannerView({ banner }) {
+// The category page fetches the banner in the same BFF request as its results and passes it in
+// (NR-242 exercise). Renders nothing when no rule matches this category.
+export default function CategoryBanner({ slot: banner }) {
   if (!banner || (!banner.imageUrl && !banner.headline)) return null;
 
   return (

@@ -8,8 +8,7 @@ import { useContent } from "../content";
 export default function AnnouncementBar() {
   const { content } = useContent(["ANNOUNCEMENT_BAR"], {});
   const bar = content.ANNOUNCEMENT_BAR;
-  // BFF: `message`; content SDK: `raw.message`.
-  const message = bar?.message || bar?.raw?.message || bar?.headline;
+  const message = bar?.message || bar?.headline;
   if (!message) return null;
 
   return (

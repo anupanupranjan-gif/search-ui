@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import { fetchSearch, CATEGORY_MAP, SORTS_IN_BROWSER, USE_BFF } from "../api";
+import { fetchSearch, CATEGORY_MAP } from "../api";
 import ResultsLayout from "../components/ResultsLayout";
 import CategoryBanner from "../components/CategoryBanner";
 
@@ -37,13 +37,13 @@ export default function CategoryPage({ mode, onResultsChange }) {
         brand: opts.brand ?? brand,
         minPrice: opts.minPrice ?? minPrice,
         maxPrice: opts.maxPrice ?? maxPrice,
-        sort: opts.sort ?? sort, // ignored on the direct path (the browser sorts)
+        sort: opts.sort ?? sort,
         // Ask for the banner only when the category changes, not on every filter or page click.
-        content: USE_BFF && opts.withBanner
+        content: opts.withBanner
           ? { zones: ["CATEGORY_BANNER"], page: { pageType: "category", category: decodedLabel } }
           : undefined,
       });
-      if (USE_BFF && opts.withBanner) setBannerSlot(data.content?.CATEGORY_BANNER ?? null);
+      if (opts.withBanner) setBannerSlot(data.content?.CATEGORY_BANNER ?? null);
       setTotal(data.total ?? 0);
       setTookMs(data.tookMs ?? null);
       setResults(data.hits ?? []);
@@ -68,7 +68,8 @@ export default function CategoryPage({ mode, onResultsChange }) {
   const handleFilterChange = (key, value) => {
     if (key === "sort") {
       setSort(value);
-      if (!SORTS_IN_BROWSER) { setPage(0); doSearch({ sort: value, page: 0 }); }
+      setPage(0);
+      doSearch({ sort: value, page: 0 });
       return;
     }
     if (key === "brand") { setBrand(value); doSearch({ brand: value, page: 0 }); }
@@ -85,7 +86,7 @@ export default function CategoryPage({ mode, onResultsChange }) {
 
   return (
     <>
-      <CategoryBanner category={decodedLabel} slot={bannerSlot} />
+      <CategoryBanner slot={bannerSlot} />
       <ResultsLayout
         title={`${catInfo.emoji} ${catInfo.display}`}
         subtitle

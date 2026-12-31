@@ -3,31 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { useContent } from "../content";
 import { CATEGORY_MAP } from "../api";
 
-// NR-86: up to 4 promo items are flattened into PROMO_GRID's contentPayload
-// as item1_image_url/item1_headline/item1_cta_link .. item4_* — ContentRule's
-// contentPayload is a flat Map<String,String> (NR-82), and NR-85's
-// ContentManager.js has no multi-item editor yet, so this is a stopgap
-// convention for API-authored PROMO_GRID rules until that UI gap is closed.
-function parsePromoItems(raw) {
-  if (!raw) return [];
-  const items = [];
-  for (let i = 1; i <= 4; i++) {
-    const imageUrl = raw[`item${i}_image_url`];
-    const headline = raw[`item${i}_headline`];
-    const ctaLink = raw[`item${i}_cta_link`];
-    if (imageUrl || headline) items.push({ imageUrl, headline, ctaLink });
-  }
-  return items;
-}
-
 export default function HomePage({ onSearch }) {
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
 
   const { content, loading } = useContent(["HERO_BANNER", "PROMO_GRID"], { pageType: "homepage" });
   const hero = content.HERO_BANNER;
-  // BFF: promoItems already parsed; content SDK: parse them from raw here.
-  const promoItems = content.PROMO_GRID?.promoItems ?? parsePromoItems(content.PROMO_GRID?.raw);
+  // Parsed by the BFF from the rule's raw item fields (NR-241).
+  const promoItems = content.PROMO_GRID?.promoItems ?? [];
 
   const handleSearch = (q) => {
     if (!q.trim()) return;
