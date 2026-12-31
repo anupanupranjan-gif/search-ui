@@ -126,10 +126,10 @@ export function sortResults(hits, sortId) {
   }
 }
 
-export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true, sort }) {
+export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true, sort, content }) {
   if (USE_BFF) {
     return bffSearch({ q, mode, page, size: PAGE_SIZE, sort, rewrite, autoFilters, sessionId: getSessionId(),
-      category, brand, minPrice, maxPrice, facets });
+      category, brand, minPrice, maxPrice, facets, content });
   }
   const params = new URLSearchParams({ q, mode, size: PAGE_SIZE, page, sessionId: getSessionId() });
   if (category) params.set("category", category);

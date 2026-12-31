@@ -89,9 +89,10 @@ function toFacetMap(facets) {
   return map;
 }
 
-const SEARCH_QUERY = `query Search($q: String!, $first: Int, $page: Int, $mode: SearchMode, $sort: SortOrder,
-                                   $filters: SearchFilters, $autoFilters: Boolean, $rewrite: Boolean) {
-  search(query: $q, first: $first, page: $page, mode: $mode, sort: $sort, filters: $filters,
+const SLOT = `zone headline subheadline imageUrl ctaText ctaLink backgroundColor textColor message
+    promoItems { imageUrl headline ctaLink }`;
+
+const SEARCH_FIELDS = `search(query: $q, first: $first, page: $page, mode: $mode, sort: $sort, filters: $filters,
          autoFilters: $autoFilters, rewrite: $rewrite) {
     total tookMs redirect
     ${UNDERSTOOD}
@@ -99,15 +100,31 @@ const SEARCH_QUERY = `query Search($q: String!, $first: Int, $page: Int, $mode: 
     facets { field label
       ... on TermsFacet { values { value label count } }
       ... on RangeFacet { ranges { from to count } } }
-  }
+  }`;
+const SEARCH_VARS = `$q: String!, $first: Int, $page: Int, $mode: SearchMode, $sort: SortOrder,
+                     $filters: SearchFilters, $autoFilters: Boolean, $rewrite: Boolean`;
+
+const SEARCH_QUERY = `query Search(${SEARCH_VARS}) {
+  ${SEARCH_FIELDS}
+}`;
+
+// NR-242 exercise: results AND banners in ONE request. Two root fields resolve in parallel in the
+// BFF; `content` is nullable, so a failed banner comes back as null + an error while `search`
+// still arrives (partial result), and the page shows its results without the banner.
+const SEARCH_WITH_CONTENT_QUERY = `query SearchWithContent(${SEARCH_VARS}, $zones: [ContentZone!]!, $contentPage: PageContext!) {
+  ${SEARCH_FIELDS}
+  content(zones: $zones, page: $contentPage) { ${SLOT} }
 }`;
 
 /** Same result shape as api.js fetchSearch on the direct path. */
-export async function bffSearch({ q, mode, page, size, sort, rewrite, autoFilters = true, sessionId, ...filterState }) {
-  const { data } = await gql(SEARCH_QUERY, {
+export async function bffSearch({ q, mode, page, size, sort, rewrite, autoFilters = true, sessionId, content, ...filterState }) {
+  const vars = {
     q, first: size, page: Number(page) || 0, mode: MODES[mode] ?? "HYBRID", sort: SORTS[sort] ?? "RELEVANCE",
     filters: toFilters(filterState), autoFilters, rewrite: !!rewrite,
-  }, { sessionId });
+  };
+  // content = { zones, page } asks for banners in the same request (exercise).
+  if (content) Object.assign(vars, { zones: content.zones, contentPage: content.page });
+  const { data } = await gql(content ? SEARCH_WITH_CONTENT_QUERY : SEARCH_QUERY, vars, { sessionId });
   const s = data.search;
   const u = s.understood;
   return {
@@ -117,6 +134,8 @@ export async function bffSearch({ q, mode, page, size, sort, rewrite, autoFilter
     appliedFilters: u.appliedFilters.length ? u.appliedFilters : null, // chips, already labelled
     autoFiltersRelaxed: u.autoFiltersRelaxed,
     redirectUrl: s.redirect, // the BFF only returns same-site paths or allow-listed hosts
+    // Only when banners were requested: zone → slot; {} when there's no rule; null when content failed.
+    ...(content ? { content: data.content ? Object.fromEntries(data.content.map((c) => [c.zone, c])) : null } : {}),
   };
 }
 
@@ -161,10 +180,7 @@ export async function bffProductDescription(id) {
 }
 
 const CONTENT_QUERY = `query Content($zones: [ContentZone!]!, $page: PageContext!) {
-  content(zones: $zones, page: $page) {
-    zone headline subheadline imageUrl ctaText ctaLink backgroundColor textColor message
-    promoItems { imageUrl headline ctaLink }
-  }
+  content(zones: $zones, page: $page) { ${SLOT} }
 }`;
 
 /** Content zones as a map by zone, like the content SDK. A failed or empty call → {} (no banner). */
