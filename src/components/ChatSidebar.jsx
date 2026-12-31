@@ -47,7 +47,8 @@ export default function ChatSidebar({ open, onClose, currentQuery }) {
     } catch (e) {
       setMessages(prev => [...prev, {
         role: "assistant", local: true,
-        content: "Sorry, the assistant isn't available right now. Please try again in a moment.",
+        // NR-243: the BFF limits AI use per shopper; say so instead of "unavailable".
+        content: e.code === "AI_RATE_LIMITED" ? e.message : "Sorry, the assistant isn't available right now. Please try again in a moment.",
       }]);
     } finally {
       setLoading(false);

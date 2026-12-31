@@ -1,5 +1,5 @@
 import { USE_BFF } from "./config";
-import { bffAsk, bffSearch } from "./bff";
+import { bffAsk, bffChat, bffClick, bffSearch } from "./bff";
 
 export { USE_BFF };
 export const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost/api/v1";
@@ -72,7 +72,7 @@ export const SEARCH_MODES = [
 ];
 
 export async function fetchAsk({ q, mode, category, compare, autoFilters = true, sort }) {
-  if (USE_BFF) return bffAsk({ q, compare, autoFilters, sort, sessionId: getSessionId() });
+  if (USE_BFF) return bffAsk({ q, compare, autoFilters, sort });
   const params = new URLSearchParams({ q, mode: mode || "hybrid" });
   if (category) params.set("category", category);
   if (compare) params.set("compare", "true");
@@ -86,6 +86,7 @@ export async function fetchAsk({ q, mode, category, compare, autoFilters = true,
 // search and the answer is generated from those products (RAG). The browser
 // never talks to the LLM directly.
 export async function fetchChat({ messages, screenQuery }) {
+  if (USE_BFF) return bffChat({ messages, screenQuery });
   const res = await fetch(`${API_BASE}/chat`, {
     method: "POST",
     headers: API_HEADERS,
@@ -128,7 +129,7 @@ export function sortResults(hits, sortId) {
 
 export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true, sort, content }) {
   if (USE_BFF) {
-    return bffSearch({ q, mode, page, size: PAGE_SIZE, sort, rewrite, autoFilters, sessionId: getSessionId(),
+    return bffSearch({ q, mode, page, size: PAGE_SIZE, sort, rewrite, autoFilters,
       category, brand, minPrice, maxPrice, facets, content });
   }
   const params = new URLSearchParams({ q, mode, size: PAGE_SIZE, page, sessionId: getSessionId() });
@@ -154,6 +155,8 @@ export async function fetchSearch({ q, mode, page, category, brand, minPrice, ma
 }
 
 export async function fetchClick({ sessionId, query, productId, productTitle, position }) {
+  // BFF path: the visit cookie is the session; the sessionStorage ID is the old path's only.
+  if (USE_BFF) { bffClick({ query, productId, productTitle, position }); return; }
   try {
     await fetch(`${API_BASE}/click`, {
       method: "POST",
