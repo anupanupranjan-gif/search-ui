@@ -49,7 +49,6 @@ function AppShell() {
   const [mode, setMode] = useState("hybrid");
   const [rewrite, setRewrite] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatResults, setChatResults] = useState([]);
   const [chatQuery, setChatQuery] = useState("");
 
   const isHome = location.pathname === "/";
@@ -67,8 +66,9 @@ function AppShell() {
     navigate(`/search?q=${encodeURIComponent(trimmed)}${suffix}`);
   };
 
-  const handleResultsChange = (results, q) => {
-    setChatResults(results);
+  // NR-218: the chat runs its own catalog search per message; it only needs the
+  // current query so follow-ups ("which is cheapest?") know the topic.
+  const handleResultsChange = (_results, q) => {
     setChatQuery(q);
   };
 
@@ -137,7 +137,6 @@ function AppShell() {
       <ChatSidebar
         open={chatOpen}
         onClose={() => setChatOpen(false)}
-        searchResults={chatResults}
         currentQuery={chatQuery}
       />
     </>

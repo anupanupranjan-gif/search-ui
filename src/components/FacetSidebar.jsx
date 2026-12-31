@@ -49,7 +49,7 @@ export default function FacetSidebar({
               overflow: "hidden", textOverflow: "ellipsis",
               whiteSpace: "nowrap", maxWidth: 130
             }}>
-              {bucket.value}
+              {bucket.label ?? bucket.value}
             </span>
             {facet.showCount && bucket.count != null && (
               <span style={{

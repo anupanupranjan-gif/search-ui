@@ -1,6 +1,8 @@
+import { USE_BFF } from "./config";
+import { bffAsk, bffSearch } from "./bff";
+
+export { USE_BFF };
 export const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost/api/v1";
-export const OLLAMA_BASE = process.env.REACT_APP_OLLAMA_BASE || "http://localhost:11434";
-export const OLLAMA_MODEL = "gemma3:1b";
 export const PAGE_SIZE = 20;
 
 // NR-86: options for nexarank-content-sdk's useNexarankContent hook — the
@@ -48,7 +50,7 @@ export const CATEGORY_MAP = [
   { label: "Industrial & Scientific",  display: "Industrial",        emoji: "⚗️", color: "#0a1a2a" },
 ];
 
-export const SORT_OPTIONS = [
+const ALL_SORT_OPTIONS = [
   { id: "relevant",    label: "Most Relevant",     icon: "✦" },
   { id: "recommended", label: "Recommended",        icon: "★" },
   { id: "bestseller",  label: "Best Seller",        icon: "🔥" },
@@ -56,6 +58,11 @@ export const SORT_OPTIONS = [
   { id: "price_desc",  label: "Price: High to Low", icon: "↓" },
   { id: "rating",      label: "Avg. Rating",        icon: "⭐" },
 ];
+// NR-242: on the BFF path, sorting is done by search-api across the relevant results (NR-247),
+// and "Best Seller" isn't offered: the catalogue has no rating counts to sort by.
+export const SORT_OPTIONS = USE_BFF ? ALL_SORT_OPTIONS.filter((s) => s.id !== "bestseller") : ALL_SORT_OPTIONS;
+// Direct path: the browser re-orders the 20 results on screen (old behaviour).
+export const SORTS_IN_BROWSER = !USE_BFF;
 
 export const SEARCH_MODES = [
   { id: "hybrid",  label: "Hybrid",  desc: "BM25 + Vector" },
@@ -64,11 +71,26 @@ export const SEARCH_MODES = [
   { id: "ask",     label: "Ask AI",  desc: "RAG answer" },
 ];
 
-export async function fetchAsk({ q, mode, category, compare }) {
+export async function fetchAsk({ q, mode, category, compare, autoFilters = true, sort }) {
+  if (USE_BFF) return bffAsk({ q, compare, autoFilters, sort, sessionId: getSessionId() });
   const params = new URLSearchParams({ q, mode: mode || "hybrid" });
   if (category) params.set("category", category);
   if (compare) params.set("compare", "true");
+  if (!autoFilters) params.set("autoFilters", "false");
   const res = await fetch(`${API_BASE}/ask?${params}`, { headers: API_HEADERS });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// NR-218: shopping chat runs on search-api — each message triggers a catalog
+// search and the answer is generated from those products (RAG). The browser
+// never talks to the LLM directly.
+export async function fetchChat({ messages, screenQuery }) {
+  const res = await fetch(`${API_BASE}/chat`, {
+    method: "POST",
+    headers: API_HEADERS,
+    body: JSON.stringify({ messages, sessionId: getSessionId(), screenQuery: screenQuery || "" }),
+  });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -104,13 +126,20 @@ export function sortResults(hits, sortId) {
   }
 }
 
-export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets }) {
+export async function fetchSearch({ q, mode, page, category, brand, minPrice, maxPrice, rewrite, facets, autoFilters = true, sort, content }) {
+  if (USE_BFF) {
+    return bffSearch({ q, mode, page, size: PAGE_SIZE, sort, rewrite, autoFilters, sessionId: getSessionId(),
+      category, brand, minPrice, maxPrice, facets, content });
+  }
   const params = new URLSearchParams({ q, mode, size: PAGE_SIZE, page, sessionId: getSessionId() });
   if (category) params.set("category", category);
   if (brand) params.set("brand", brand);
   if (minPrice) params.set("minPrice", minPrice);
   if (maxPrice) params.set("maxPrice", maxPrice);
   if (rewrite) params.set("rewrite", "true");
+  // NR-209: search-api applies filters NexaRank extracted from the query text
+  // ("under $100") unless the shopper removed them.
+  if (!autoFilters) params.set("autoFilters", "false");
   // NR-36: any facet beyond the dedicated brand/category/price ones above
   // (e.g. a facet imported via "Fetch Fields from Engine") — forwarded as
   // facet_<field>=<value>, matching search-api's SearchController parsing.

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { getCategoryEmoji } from "../api";
+import { getCategoryEmoji, USE_BFF } from "../api";
+import { bffProductDescription } from "../bff";
 
 export function StarRating({ rating }) {
   if (!rating) return null;
@@ -129,6 +130,19 @@ export function ProductModal({ hit, onClose }) {
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
+  // NR-242: on the BFF path result cards don't carry the description (about 26 KB per page);
+  // it is fetched here, only for the product that was opened.
+  const [description, setDescription] = useState(hit?.description ?? null);
+  useEffect(() => {
+    setDescription(hit?.description ?? null);
+    if (!USE_BFF || !hit || hit.description !== undefined) return;
+    let current = true;
+    bffProductDescription(hit.productId)
+      .then((d) => { if (current) setDescription(d); })
+      .catch((e) => console.warn("[searchx] description unavailable:", e.message));
+    return () => { current = false; };
+  }, [hit]);
+
   if (!hit) return null;
 
   return (
@@ -194,13 +208,13 @@ export function ProductModal({ hit, onClose }) {
           {hit.price ? `$${hit.price.toFixed(2)}` : "Price not available"}
         </div>
 
-        {hit.description && (
+        {description && (
           <div style={{
             fontSize: 14, color: "#333", lineHeight: 1.7,
             borderTop: "1px solid #eee", paddingTop: 16, marginBottom: 20,
             fontFamily: "'Lora', serif",
           }}>
-            {hit.description}
+            {description}
           </div>
         )}
 

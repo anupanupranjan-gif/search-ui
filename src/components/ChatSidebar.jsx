@@ -1,11 +1,17 @@
+// Copyright (c) 2026 Anup Ranjan. Licensed under Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
 import { useState, useEffect, useRef } from "react";
-import { OLLAMA_BASE, OLLAMA_MODEL } from "../api";
+import { fetchChat } from "../api";
 
-export default function ChatSidebar({ open, onClose, searchResults, currentQuery }) {
-  const [messages, setMessages] = useState([{
-    role: "assistant",
-    content: "Hi! I can help you find products or answer questions about what's on screen. Try asking me something like \"which of these has the best rating?\" or \"find me something under $30\".",
-  }]);
+// NR-218: every message is sent to search-api's /chat, which searches the
+// catalog for it and answers from those products. Greeting/notice messages
+// (local: true) are UI-only and never sent as conversation history.
+const GREETING = {
+  role: "assistant", local: true,
+  content: "Hi! Tell me what you're looking for and I'll search the store for you. Follow-up questions like \"which of these is cheapest?\" work too.",
+};
+
+export default function ChatSidebar({ open, onClose, currentQuery }) {
+  const [messages, setMessages] = useState([GREETING]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
@@ -19,56 +25,29 @@ export default function ChatSidebar({ open, onClose, searchResults, currentQuery
     if (open) setTimeout(() => inputRef.current?.focus(), 100);
   }, [open]);
 
-  const buildSystemPrompt = () => {
-    const productContext = searchResults.slice(0, 8).map((p, i) =>
-      `${i + 1}. "${p.title}" | Brand: ${p.brand || "N/A"} | Price: $${p.price?.toFixed(2) || "N/A"} | Rating: ${p.rating?.toFixed(1) || "N/A"} | Category: ${p.category || "N/A"}`
-    ).join("\n");
-    return `You are a helpful e-commerce shopping assistant embedded in a product search interface.
-The user is currently searching for: "${currentQuery || "nothing yet"}"
-Current search results on screen (up to 8 products):
-${productContext || "No search results yet."}
-Your job:
-- Help the user find the right product based on their needs
-- Answer questions about the products currently shown
-- Suggest better search queries if needed
-- Be concise - 2-3 sentences max per response
-- If asked to search for something, suggest they type it in the search bar
-- Never make up product details not shown above`;
-  };
-
   const sendMessage = async () => {
     const text = input.trim();
     if (!text || loading) return;
-    const userMsg = { role: "user", content: text };
-    const newMessages = [...messages, userMsg];
+    const newMessages = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
     setInput("");
     setLoading(true);
     try {
-      const conversationHistory = newMessages
-        .map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
-        .join("\n");
-      const fullPrompt = `${buildSystemPrompt()}\n\nConversation:\n${conversationHistory}\nAssistant:`;
-      const res = await fetch(`${OLLAMA_BASE}/api/generate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: OLLAMA_MODEL,
-          prompt: fullPrompt,
-          stream: false,
-          options: { temperature: 0.7, num_predict: 200 },
-        }),
-      });
-      if (!res.ok) throw new Error(`Ollama error: ${res.status}`);
-      const data = await res.json();
+      const history = newMessages
+        .filter(m => !m.local)
+        .map(m => ({ role: m.role, content: m.content }));
+      const data = await fetchChat({ messages: history, screenQuery: currentQuery });
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: data.response?.trim() || "Sorry, I couldn't generate a response.",
+        content: data.answer,
+        products: data.answerOk ? (data.products || []).slice(0, 3) : [],
+        searchQuery: data.searchQuery,
+        local: !data.answerOk,
       }]);
     } catch (e) {
       setMessages(prev => [...prev, {
-        role: "assistant",
-        content: `⚠ Could not reach Ollama. Make sure it's running at ${OLLAMA_BASE}`,
+        role: "assistant", local: true,
+        content: "Sorry, the assistant isn't available right now. Please try again in a moment.",
       }]);
     } finally {
       setLoading(false);
@@ -76,7 +55,7 @@ Your job:
   };
 
   const clearChat = () => setMessages([{
-    role: "assistant",
+    role: "assistant", local: true,
     content: "Chat cleared. What can I help you find?",
   }]);
 
@@ -99,7 +78,7 @@ Your job:
             ✦ AI Assistant
           </div>
           <div style={{ color: "#888", fontSize: 10, marginTop: 2 }}>
-            {OLLAMA_MODEL} · local
+            Searches the store for every message
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -115,14 +94,13 @@ Your job:
         </div>
       </div>
 
-      {searchResults.length > 0 && (
+      {currentQuery && (
         <div style={{
           margin: "10px 16px 0",
           background: "rgba(255,153,0,0.1)", border: "1px solid rgba(255,153,0,0.2)",
           borderRadius: 6, padding: "6px 12px", fontSize: 11, color: "#ff9900",
         }}>
-          📦 {searchResults.length} products in context
-          {currentQuery && <span style={{ color: "#888" }}> · "{currentQuery}"</span>}
+          🔎 Follow-ups use your search <span style={{ color: "#888" }}>"{currentQuery}"</span>
         </div>
       )}
 
@@ -141,6 +119,20 @@ Your job:
               fontWeight: msg.role === "user" ? 600 : 400,
             }}>
               {msg.content}
+              {msg.products?.length > 0 && (
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                  <div style={{ fontSize: 10, color: "#888", marginBottom: 4 }}>
+                    From a search for "{msg.searchQuery}":
+                  </div>
+                  {msg.products.map(p => (
+                    <div key={p.productId} style={{ fontSize: 11, color: "#ccc", lineHeight: 1.5 }}>
+                      • {p.title?.length > 60 ? p.title.slice(0, 60) + "…" : p.title}
+                      {p.price != null && <span style={{ color: "#ff9900" }}> · ${p.price.toFixed(2)}</span>}
+                      {p.rating != null && <span style={{ color: "#888" }}> · ★{p.rating.toFixed(1)}</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -158,7 +150,7 @@ Your job:
 
       {messages.length <= 1 && (
         <div style={{ padding: "0 16px 12px", display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {["Which has the best rating?", "Find something under $30", "Compare the top 2", "What's the cheapest option?"].map(s => (
+          {["Warm boots under $100", "Best rated wireless earbuds", "Gift ideas for someone who runs", "Kitchen knife set for a beginner"].map(s => (
             <button key={s} onClick={() => { setInput(s); inputRef.current?.focus(); }} style={{
               background: "rgba(255,255,255,0.06)",
               border: "1px solid rgba(255,255,255,0.1)",
@@ -179,7 +171,7 @@ Your job:
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === "Enter" && !e.shiftKey && sendMessage()}
-          placeholder="Ask about these products..."
+          placeholder="What are you looking for?"
           style={{
             flex: 1, background: "rgba(255,255,255,0.08)",
             border: "1px solid rgba(255,255,255,0.12)",

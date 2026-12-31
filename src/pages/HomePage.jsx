@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useNexarankContent } from "nexarank-content-sdk/react";
-import { CATEGORY_MAP, NEXARANK_CONTENT_OPTIONS } from "../api";
+import { useContent } from "../content";
+import { CATEGORY_MAP } from "../api";
 
 // NR-86: up to 4 promo items are flattened into PROMO_GRID's contentPayload
 // as item1_image_url/item1_headline/item1_cta_link .. item4_* — ContentRule's
@@ -24,13 +24,10 @@ export default function HomePage({ onSearch }) {
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
 
-  const { content, loading } = useNexarankContent(
-    ["HERO_BANNER", "PROMO_GRID"],
-    { pageType: "homepage" },
-    NEXARANK_CONTENT_OPTIONS
-  );
+  const { content, loading } = useContent(["HERO_BANNER", "PROMO_GRID"], { pageType: "homepage" });
   const hero = content.HERO_BANNER;
-  const promoItems = parsePromoItems(content.PROMO_GRID?.raw);
+  // BFF: promoItems already parsed; content SDK: parse them from raw here.
+  const promoItems = content.PROMO_GRID?.promoItems ?? parsePromoItems(content.PROMO_GRID?.raw);
 
   const handleSearch = (q) => {
     if (!q.trim()) return;

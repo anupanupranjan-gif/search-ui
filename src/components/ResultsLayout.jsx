@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import FacetSidebar from "../components/FacetSidebar";
 import { ProductCard, ProductModal } from "../components/ProductComponents";
 import { Badge } from "../components/ProductComponents";
-import { sortResults, PAGE_SIZE, fetchClick, getSessionId } from "../api";
+import { sortResults, PAGE_SIZE, fetchClick, getSessionId, SORTS_IN_BROWSER } from "../api";
 
 export default function ResultsLayout({
   title,
@@ -28,6 +28,9 @@ export default function ResultsLayout({
   category,
   query,
   recoveredQuery,
+  appliedFilters,
+  autoFiltersRelaxed,
+  onRemoveAutoFilters,
 }) {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const sessionId = getSessionId();
@@ -36,7 +39,8 @@ export default function ResultsLayout({
     setSelectedProduct(hit);
   }, [sessionId, query]);
   const totalPages = Math.ceil(total / PAGE_SIZE);
-  const sorted = sortResults(results, sort);
+  // BFF path: results arrive already sorted by search-api (NR-247).
+  const sorted = SORTS_IN_BROWSER ? sortResults(results, sort) : results;
   // Match % is relative to the top score on this page, not an absolute scale —
   // keyword (BM25), vector (cosine), and hybrid (RRF) scores all live on very
   // different ranges, so a fixed formula can't work across all three.
@@ -116,6 +120,32 @@ export default function ResultsLayout({
             <div style={{ color: "#64a0ff", fontWeight: 700 }}>
               🤖 No results for "{query}" — showing results for "{recoveredQuery}" instead
             </div>
+          </div>
+        )}
+        {/* Filters understood from the query text (NR-209) — NexaRank's
+            FILTER_EXTRACTION turned "under $100" etc. into real filters. */}
+        {appliedFilters && (
+          <div style={{
+            display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8,
+            background: "rgba(255,153,0,0.08)", border: "1px solid rgba(255,153,0,0.3)",
+            borderRadius: 8, padding: "8px 14px", marginBottom: 12, fontSize: 13,
+          }}>
+            <span style={{ color: "#aaa" }}>Filtered from your search:</span>
+            {describeFilters(appliedFilters).map(label => (
+              <span key={label} style={{
+                background: "#ff9900", color: "#131921", borderRadius: 12,
+                padding: "2px 10px", fontWeight: 700,
+              }}>{label}</span>
+            ))}
+            <button onClick={onRemoveAutoFilters} style={{
+              marginLeft: "auto", background: "none", border: "1px solid #555",
+              color: "#ccc", borderRadius: 12, padding: "2px 10px", cursor: "pointer", fontSize: 12,
+            }}>✕ Remove</button>
+          </div>
+        )}
+        {autoFiltersRelaxed && (
+          <div style={{ color: "#aaa", fontSize: 13, marginBottom: 12 }}>
+            Nothing matched the price/rating/brand in your search, so showing all results.
           </div>
         )}
         {/* AI Answer box */}
@@ -259,4 +289,17 @@ export default function ResultsLayout({
       )}
     </div>
   );
+}
+
+// NR-209: chip labels for search-api's appliedFilters map.
+// NR-242: the BFF sends ready-made chips ([{field, label, value}]) instead.
+function describeFilters(f) {
+  if (Array.isArray(f)) return f.map((chip) => chip.label);
+  const labels = [];
+  if (f.minPrice != null && f.maxPrice != null) labels.push(`$${f.minPrice}–$${f.maxPrice}`);
+  else if (f.maxPrice != null) labels.push(`Under $${f.maxPrice}`);
+  else if (f.minPrice != null) labels.push(`Over $${f.minPrice}`);
+  if (f.minRating != null) labels.push(`${f.minRating}★ & up`);
+  if (f.brand) labels.push(f.brand);
+  return labels;
 }
