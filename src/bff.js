@@ -1,11 +1,10 @@
 // Copyright (c) 2026 Anup Ranjan. Licensed under Apache 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
 
-// NR-242: the storefront's BFF client (used only when USE_BFF is on).
-// Each function returns the SAME shape as the direct search-api call it replaces, so the
-// screens don't know which backend answered. That adapter is what makes the flag safe: the
-// switch lives in one place (api.js), not in every component.
+// The storefront's BFF client (NR-242/243). Functions return the shapes the screens were built
+// around (search-api's field names), which let NR-242 switch backends behind a flag without
+// touching the components. The old direct path was deleted in NR-243.
 
-import { BFF_BASE } from "./config";
+export const BFF_BASE = process.env.REACT_APP_BFF_BASE || "/bff";
 
 // Card fields only. No description (1.3 KB each; the pop-up asks for it) and no productVector.
 const CARD = "id title brand price rating ratingCount category relevance semanticMatch";

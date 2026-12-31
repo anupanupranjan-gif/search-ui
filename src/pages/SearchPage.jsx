@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { fetchSearch, fetchAsk, SORTS_IN_BROWSER } from "../api";
+import { fetchSearch, fetchAsk } from "../api";
 import ResultsLayout from "../components/ResultsLayout";
 
 export default function SearchPage({ mode, chatResults, onResultsChange, rewrite }) {
@@ -68,7 +68,7 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
           rewrite: rewrite ?? false,
           facets: opts.facets ?? otherFacets,
           autoFilters: useAutoFilters,
-          sort: opts.sort ?? sort, // ignored on the direct path (the browser sorts)
+          sort: opts.sort ?? sort,
         });
         // NR-88 follow-up: a REDIRECT rule matched — navigate away instead of
         // rendering results. window.location.href (not react-router's navigate())
@@ -113,8 +113,9 @@ export default function SearchPage({ mode, chatResults, onResultsChange, rewrite
   const handleFilterChange = (key, value) => {
     if (key === "sort") {
       setSort(value);
-      // BFF path: search-api sorts the whole relevant set, so a new sort is a new search.
-      if (!SORTS_IN_BROWSER) { setPage(0); doSearch({ sort: value, page: 0 }); }
+      // search-api sorts the whole relevant set, so a new sort is a new search.
+      setPage(0);
+      doSearch({ sort: value, page: 0 });
       return;
     }
     if (key === "brand") { setBrand(value); doSearch({ brand: value, page: 0 }); }

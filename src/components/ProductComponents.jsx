@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { getCategoryEmoji, USE_BFF } from "../api";
+import { getCategoryEmoji } from "../api";
 import { bffProductDescription } from "../bff";
 
 export function StarRating({ rating }) {
@@ -130,12 +130,12 @@ export function ProductModal({ hit, onClose }) {
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  // NR-242: on the BFF path result cards don't carry the description (about 26 KB per page);
-  // it is fetched here, only for the product that was opened.
+  // Result cards don't carry the description (about 26 KB per page); it is fetched here, only
+  // for the product that was opened (NR-242).
   const [description, setDescription] = useState(hit?.description ?? null);
   useEffect(() => {
     setDescription(hit?.description ?? null);
-    if (!USE_BFF || !hit || hit.description !== undefined) return;
+    if (!hit || hit.description !== undefined) return;
     let current = true;
     bffProductDescription(hit.productId)
       .then((d) => { if (current) setDescription(d); })
